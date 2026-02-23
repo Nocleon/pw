@@ -1,0 +1,1433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GY Road Watch — Police Blockade Reports</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0d0f0e;
+    --surface: #141817;
+    --surface2: #1c211f;
+    --border: #2a332f;
+    --amber: #f5a623;
+    --amber-dim: #b37a1a;
+    --red: #e84040;
+    --green: #3ddc84;
+    --green-dim: #2a9b5d;
+    --text: #d4dbd7;
+    --text-dim: #7a8f83;
+    --mono: 'IBM Plex Mono', monospace;
+    --sans: 'IBM Plex Sans', sans-serif;
+    --display: 'Bebas Neue', sans-serif;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* HEADER */
+  header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 0 20px;
+    height: 56px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    position: relative;
+    z-index: 1000;
+  }
+
+  .logo {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  .logo-main {
+    font-family: var(--display);
+    font-size: 28px;
+    letter-spacing: 3px;
+    color: var(--amber);
+    line-height: 1;
+  }
+
+  .logo-sub {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--text-dim);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+
+  .header-status {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .live-badge {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--red);
+    letter-spacing: 1px;
+  }
+
+  .live-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--red);
+    animation: pulse 1.5s infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.4; transform: scale(0.8); }
+  }
+
+  .report-count {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-dim);
+    letter-spacing: 1px;
+  }
+
+  .report-count span {
+    color: var(--amber);
+    font-weight: 600;
+  }
+
+  /* MAIN LAYOUT */
+  .app-body {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  /* MAP */
+  #map {
+    flex: 1;
+    position: relative;
+    cursor: crosshair;
+  }
+
+  .map-hint {
+    position: absolute;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(13,15,14,0.85);
+    border: 1px solid var(--border);
+    padding: 8px 16px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-dim);
+    letter-spacing: 1px;
+    z-index: 500;
+    backdrop-filter: blur(8px);
+    pointer-events: none;
+    white-space: nowrap;
+  }
+
+  /* SIDEBAR */
+  .sidebar {
+    width: 360px;
+    flex-shrink: 0;
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .sidebar-header {
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+
+  .sidebar-title {
+    font-family: var(--display);
+    font-size: 18px;
+    letter-spacing: 2px;
+    color: var(--text);
+  }
+
+  .sidebar-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .sidebar-list::-webkit-scrollbar { width: 4px; }
+  .sidebar-list::-webkit-scrollbar-track { background: transparent; }
+  .sidebar-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  /* REPORT CARD */
+  .report-card {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    overflow: hidden;
+    transition: border-color 0.2s;
+    cursor: pointer;
+  }
+
+  .report-card:hover { border-color: var(--amber-dim); }
+
+  .report-card-header {
+    padding: 12px 14px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .report-type-badge {
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    padding: 3px 8px;
+    border-radius: 2px;
+    flex-shrink: 0;
+  }
+
+  .badge-tint { background: rgba(245,166,35,0.15); color: var(--amber); border: 1px solid rgba(245,166,35,0.3); }
+  .badge-docs { background: rgba(61,220,132,0.12); color: var(--green); border: 1px solid rgba(61,220,132,0.25); }
+  .badge-search { background: rgba(232,64,64,0.12); color: var(--red); border: 1px solid rgba(232,64,64,0.25); }
+  .badge-speed { background: rgba(100,160,255,0.12); color: #64a0ff; border: 1px solid rgba(100,160,255,0.25); }
+
+  .report-timer {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--amber);
+    letter-spacing: 1px;
+    white-space: nowrap;
+  }
+
+  .report-location {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--text-dim);
+    padding: 0 14px 8px;
+    letter-spacing: 0.5px;
+  }
+
+  .report-officers {
+    padding: 0 14px 10px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .officer-icon {
+    font-size: 12px;
+  }
+
+  .officer-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--text-dim);
+    letter-spacing: 0.5px;
+  }
+
+  .report-photo-thumb {
+    width: 100%;
+    height: 80px;
+    object-fit: cover;
+    display: block;
+    border-top: 1px solid var(--border);
+    opacity: 0.85;
+  }
+
+  .confirmations-section {
+    border-top: 1px solid var(--border);
+    padding: 8px 14px;
+    background: rgba(0,0,0,0.2);
+  }
+
+  .confirmations-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--text-dim);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+
+  .confirmation-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 0;
+    border-bottom: 1px solid rgba(42,51,47,0.5);
+  }
+
+  .confirmation-item:last-child { border-bottom: none; }
+
+  .confirmation-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--green);
+    flex-shrink: 0;
+  }
+
+  .confirmation-time {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--green-dim);
+    letter-spacing: 0.5px;
+  }
+
+  .confirmation-photo-thumb {
+    width: 24px;
+    height: 24px;
+    object-fit: cover;
+    border-radius: 2px;
+    margin-left: auto;
+    cursor: pointer;
+  }
+
+  .confirm-btn {
+    width: 100%;
+    padding: 8px;
+    background: rgba(61,220,132,0.08);
+    border: 1px solid rgba(61,220,132,0.2);
+    color: var(--green);
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.15s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 8px;
+    border-radius: 2px;
+  }
+
+  .confirm-btn:hover {
+    background: rgba(61,220,132,0.15);
+    border-color: rgba(61,220,132,0.4);
+  }
+
+  /* EMPTY STATE */
+  .empty-state {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    opacity: 0.4;
+    padding: 40px;
+    text-align: center;
+  }
+
+  .empty-icon { font-size: 36px; }
+
+  .empty-text {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text-dim);
+    letter-spacing: 1px;
+    line-height: 1.6;
+  }
+
+  /* MODAL */
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.75);
+    z-index: 2000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(4px);
+    animation: fadeIn 0.15s ease;
+  }
+
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+  .modal {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    width: 440px;
+    max-height: 85vh;
+    overflow-y: auto;
+    animation: slideUp 0.2s ease;
+  }
+
+  @keyframes slideUp {
+    from { transform: translateY(16px); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+  }
+
+  .modal::-webkit-scrollbar { width: 4px; }
+  .modal::-webkit-scrollbar-track { background: transparent; }
+  .modal::-webkit-scrollbar-thumb { background: var(--border); }
+
+  .modal-header {
+    padding: 18px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .modal-title {
+    font-family: var(--display);
+    font-size: 22px;
+    letter-spacing: 2px;
+    color: var(--amber);
+  }
+
+  .modal-close {
+    background: none;
+    border: none;
+    color: var(--text-dim);
+    font-size: 20px;
+    cursor: pointer;
+    line-height: 1;
+    padding: 4px;
+    transition: color 0.15s;
+  }
+  .modal-close:hover { color: var(--text); }
+
+  .modal-body { padding: 20px; }
+
+  .form-group { margin-bottom: 18px; }
+
+  .form-label {
+    display: block;
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: 8px;
+  }
+
+  .form-options {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .form-option {
+    padding: 10px 12px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    color: var(--text-dim);
+    font-family: var(--mono);
+    font-size: 11px;
+    cursor: pointer;
+    transition: all 0.15s;
+    text-align: center;
+    letter-spacing: 0.5px;
+    user-select: none;
+  }
+
+  .form-option:hover { border-color: var(--amber-dim); color: var(--text); }
+
+  .form-option.selected {
+    border-color: var(--amber);
+    color: var(--amber);
+    background: rgba(245,166,35,0.08);
+  }
+
+  .form-options-officers { grid-template-columns: 1fr 1fr; }
+
+  .location-display {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    padding: 10px 14px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--green);
+    border-radius: 3px;
+    letter-spacing: 0.5px;
+  }
+
+  .photo-upload-area {
+    border: 1px dashed var(--border);
+    padding: 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.15s;
+    border-radius: 3px;
+    position: relative;
+  }
+
+  .photo-upload-area:hover { border-color: var(--amber-dim); }
+
+  .photo-upload-area input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+    width: 100%;
+    height: 100%;
+  }
+
+  .photo-upload-text {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-dim);
+    letter-spacing: 1px;
+  }
+
+  .photo-preview-wrap {
+    margin-top: 8px;
+    position: relative;
+    display: inline-block;
+  }
+
+  .photo-preview {
+    max-width: 100%;
+    max-height: 120px;
+    border-radius: 3px;
+    border: 1px solid var(--border);
+    display: block;
+  }
+
+  .photo-remove {
+    position: absolute;
+    top: -8px;
+    right: -8px;
+    width: 20px;
+    height: 20px;
+    background: var(--red);
+    border: none;
+    border-radius: 50%;
+    color: white;
+    font-size: 12px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+  }
+
+  .modal-footer {
+    padding: 16px 20px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    gap: 10px;
+  }
+
+  .btn {
+    flex: 1;
+    padding: 12px;
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    border-radius: 3px;
+    cursor: pointer;
+    transition: all 0.15s;
+    border: none;
+  }
+
+  .btn-primary {
+    background: var(--amber);
+    color: #000;
+    font-weight: 600;
+  }
+  .btn-primary:hover { background: #f7b740; }
+  .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .btn-secondary {
+    background: var(--surface2);
+    color: var(--text-dim);
+    border: 1px solid var(--border);
+  }
+  .btn-secondary:hover { color: var(--text); border-color: var(--text-dim); }
+
+  /* CONFIRM MODAL */
+  .confirm-modal-body { padding: 20px; }
+
+  /* MAP MARKER CUSTOM */
+  .custom-marker {
+    width: 30px;
+    height: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+    filter: drop-shadow(0 2px 6px rgba(0,0,0,0.5));
+  }
+
+  /* Leaflet dark overrides */
+  .leaflet-tile-pane { filter: brightness(0.75) saturate(0.6); }
+  .leaflet-control-attribution { display: none !important; }
+  .leaflet-control-zoom a {
+    background: var(--surface) !important;
+    color: var(--text) !important;
+    border-color: var(--border) !important;
+  }
+  .leaflet-control-zoom a:hover { background: var(--surface2) !important; }
+
+  /* Popup */
+  .leaflet-popup-content-wrapper {
+    background: var(--surface) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: 4px !important;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.4) !important;
+    color: var(--text) !important;
+  }
+  .leaflet-popup-tip { background: var(--surface) !important; }
+
+  .popup-content {
+    font-family: var(--mono);
+    font-size: 11px;
+    line-height: 1.6;
+    color: var(--text);
+    min-width: 160px;
+  }
+
+  .popup-type {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--amber);
+    letter-spacing: 1px;
+    margin-bottom: 4px;
+    text-transform: uppercase;
+  }
+
+  /* Expiry bar */
+  .expiry-bar-wrap {
+    height: 3px;
+    background: var(--border);
+    width: 100%;
+  }
+
+  .expiry-bar {
+    height: 100%;
+    background: var(--amber);
+    transition: width 1s linear;
+  }
+
+  /* Toast */
+  .toast-container {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 3000;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    pointer-events: none;
+  }
+
+  .toast {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 10px 18px;
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 0.5px;
+    color: var(--text);
+    animation: toastIn 0.2s ease, toastOut 0.3s ease 2.7s forwards;
+    white-space: nowrap;
+  }
+
+  @keyframes toastIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  @keyframes toastOut { to { opacity: 0; transform: translateY(-8px); } }
+
+  /* Photo lightbox */
+  .lightbox {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.9);
+    z-index: 5000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+
+  .lightbox img {
+    max-width: 90vw;
+    max-height: 90vh;
+    object-fit: contain;
+    border: 1px solid var(--border);
+  }
+
+  /* Scrollbar */
+  .modal::-webkit-scrollbar { width: 4px; }
+
+  /* LOCATE BUTTON */
+  .locate-btn {
+    position: absolute;
+    bottom: 56px;
+    left: 12px;
+    z-index: 500;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    padding: 9px 14px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border-radius: 3px;
+    transition: all 0.15s;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.4);
+  }
+
+  .locate-btn:hover {
+    border-color: var(--amber);
+    color: var(--amber);
+    background: rgba(245,166,35,0.08);
+  }
+
+  .locate-btn.locating {
+    border-color: var(--amber);
+    color: var(--amber);
+  }
+
+  .locate-btn.locating .locate-icon {
+    animation: spin 1s linear infinite;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* GPS accuracy circle pulse */
+  .gps-pulse {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: rgba(100, 160, 255, 0.9);
+    border: 2px solid #fff;
+    box-shadow: 0 0 0 0 rgba(100,160,255,0.6);
+    animation: gpsPulse 2s infinite;
+    position: relative;
+  }
+
+  @keyframes gpsPulse {
+    0% { box-shadow: 0 0 0 0 rgba(100,160,255,0.6); }
+    70% { box-shadow: 0 0 0 14px rgba(100,160,255,0); }
+    100% { box-shadow: 0 0 0 0 rgba(100,160,255,0); }
+  }
+
+  @media (max-width: 700px) {
+    .app-body { flex-direction: column; }
+    .sidebar { width: 100%; height: 50%; border-left: none; border-top: 1px solid var(--border); }
+    #map { flex: none; height: 50%; }
+    .modal { width: 95vw; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <span class="logo-main">GY ROAD WATCH</span>
+    <span class="logo-sub">Police Blockade Reports</span>
+  </div>
+  <div class="header-status">
+    <div class="live-badge"><div class="live-dot"></div> LIVE</div>
+    <div class="report-count">Active: <span id="activeCount">0</span></div>
+  </div>
+</header>
+
+<div class="app-body">
+  <div id="map">
+    <div class="map-hint">📍 Click anywhere on the map to report a blockade</div>
+    <button class="locate-btn" id="locateBtn">
+      <span class="locate-icon" id="locateIcon">📡</span>
+      <span id="locateBtnText">Use My Location</span>
+    </button>
+  </div>
+
+  <div class="sidebar">
+    <div class="sidebar-header">
+      <span class="sidebar-title">ACTIVE REPORTS</span>
+    </div>
+    <div class="sidebar-list" id="reportsList">
+      <div class="empty-state" id="emptyState">
+        <div class="empty-icon">🚧</div>
+        <div class="empty-text">No active blockades reported.<br>Tap the map to report one.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Report Modal -->
+<div class="modal-overlay" id="reportModal" style="display:none;">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">REPORT BLOCKADE</span>
+      <button class="modal-close" id="reportModalClose">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label class="form-label">📍 Location</label>
+        <div class="location-display" id="newReportLatLng">–</div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">🚔 Stop Type</label>
+        <div class="form-options" id="stopTypeOptions">
+          <div class="form-option" data-val="tint">Tint Inspection</div>
+          <div class="form-option" data-val="docs">Document Check</div>
+          <div class="form-option" data-val="search">Vehicle Search</div>
+          <div class="form-option" data-val="speed">Speed Check</div>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">👮 Officers Present</label>
+        <div class="form-options form-options-officers" id="officerOptions">
+          <div class="form-option" data-val="1-3">1 – 3 Officers</div>
+          <div class="form-option" data-val="4-7">4 – 7 Officers</div>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">📷 Photo (Optional)</label>
+        <div class="photo-upload-area" id="newPhotoArea">
+          <input type="file" accept="image/*" id="newPhotoInput" />
+          <div class="photo-upload-text" id="newPhotoText">Tap to attach a photo</div>
+          <div class="photo-preview-wrap" id="newPhotoPreviewWrap" style="display:none;">
+            <img class="photo-preview" id="newPhotoPreview" src="" />
+            <button class="photo-remove" id="newPhotoRemove">✕</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" id="reportModalCancel">Cancel</button>
+      <button class="btn btn-primary" id="reportModalSubmit">Submit Report</button>
+    </div>
+  </div>
+</div>
+
+<!-- Confirm Modal -->
+<div class="modal-overlay" id="confirmModal" style="display:none;">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">CONFIRM SIGHTING</span>
+      <button class="modal-close" id="confirmModalClose">✕</button>
+    </div>
+    <div class="confirm-modal-body">
+      <p style="font-family:var(--mono);font-size:12px;color:var(--text-dim);margin-bottom:16px;line-height:1.6;">
+        Confirm you still see this blockade? Your report will be added with the current time.
+      </p>
+      <div class="form-group">
+        <label class="form-label">📷 Photo (Optional)</label>
+        <div class="photo-upload-area" id="confirmPhotoArea">
+          <input type="file" accept="image/*" id="confirmPhotoInput" />
+          <div class="photo-upload-text" id="confirmPhotoText">Tap to attach a photo</div>
+          <div class="photo-preview-wrap" id="confirmPhotoPreviewWrap" style="display:none;">
+            <img class="photo-preview" id="confirmPhotoPreview" src="" />
+            <button class="photo-remove" id="confirmPhotoRemove">✕</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" id="confirmModalCancel">Cancel</button>
+      <button class="btn btn-primary" id="confirmModalSubmit" style="background:var(--green);">Yes, Still There</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast container -->
+<div class="toast-container" id="toastContainer"></div>
+
+<!-- Lightbox -->
+<div class="lightbox" id="lightbox" style="display:none;">
+  <img id="lightboxImg" src="" />
+</div>
+
+<script>
+// ========================
+// STORAGE HELPERS
+// ========================
+const STORAGE_KEY = 'gy-road-watch-reports-v2';
+const EXPIRY_MS = 24 * 60 * 60 * 1000; // 24 hours
+
+async function loadReports() {
+  try {
+    const result = await window.storage.get(STORAGE_KEY, true);
+    if (result && result.value) {
+      const data = JSON.parse(result.value);
+      return data.filter(r => Date.now() - r.timestamp < EXPIRY_MS);
+    }
+  } catch(e) {}
+  return [];
+}
+
+async function saveReports(reports) {
+  try {
+    // Strip large photos from older confirmations to keep under 5MB
+    const slim = reports.map(r => ({
+      ...r,
+      confirmations: r.confirmations.slice(-20)
+    }));
+    await window.storage.set(STORAGE_KEY, JSON.stringify(slim), true);
+  } catch(e) { console.warn('Storage save failed', e); }
+}
+
+// ========================
+// STATE
+// ========================
+let reports = [];
+let map;
+let markers = {};
+let pendingLatLng = null;
+let newPhotoData = null;
+let confirmPhotoData = null;
+let activeConfirmId = null;
+let selectedStopType = null;
+let selectedOfficers = null;
+
+// ========================
+// MAP INIT
+// ========================
+function initMap() {
+  map = L.map('map', { zoomControl: true, attributionControl: false }).setView([4.86, -58.93], 8);
+
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 18
+  }).addTo(map);
+
+  map.on('click', function(e) {
+    pendingLatLng = e.latlng;
+    openReportModal();
+  });
+}
+
+// ========================
+// MARKERS
+// ========================
+const stopEmoji = { tint: '🔵', docs: '🟡', search: '🔴', speed: '🟠' };
+const stopLabel = { tint: 'Tint Inspection', docs: 'Document Check', search: 'Vehicle Search', speed: 'Speed Check' };
+
+function getIcon(type) {
+  return L.divIcon({
+    className: '',
+    html: `<div class="custom-marker">${stopEmoji[type] || '🚔'}</div>`,
+    iconSize: [30, 30],
+    iconAnchor: [15, 15],
+    popupAnchor: [0, -18]
+  });
+}
+
+function addMarker(report) {
+  if (markers[report.id]) {
+    map.removeLayer(markers[report.id]);
+  }
+  const marker = L.marker([report.lat, report.lng], { icon: getIcon(report.type) }).addTo(map);
+  const age = formatAge(report.timestamp);
+  marker.bindPopup(`
+    <div class="popup-content">
+      <div class="popup-type">${stopEmoji[report.type]} ${stopLabel[report.type]}</div>
+      <div>Officers: ${report.officers}</div>
+      <div>Reported: ${age}</div>
+      <div>Confirmations: ${report.confirmations.length}</div>
+    </div>
+  `);
+  markers[report.id] = marker;
+}
+
+function removeMarker(id) {
+  if (markers[id]) {
+    map.removeLayer(markers[id]);
+    delete markers[id];
+  }
+}
+
+// ========================
+// TIME HELPERS
+// ========================
+function formatAge(ts) {
+  const diff = Math.floor((Date.now() - ts) / 1000);
+  if (diff < 60) return `${diff}s ago`;
+  if (diff < 3600) return `${Math.floor(diff/60)}m ago`;
+  return `${Math.floor(diff/3600)}h ${Math.floor((diff%3600)/60)}m ago`;
+}
+
+function formatTime(ts) {
+  return new Date(ts).toLocaleTimeString('en-GY', { hour: '2-digit', minute: '2-digit', hour12: true });
+}
+
+function expiryPercent(ts) {
+  const elapsed = Date.now() - ts;
+  return Math.max(0, Math.min(100, (elapsed / EXPIRY_MS) * 100));
+}
+
+// ========================
+// RENDER
+// ========================
+function render() {
+  const list = document.getElementById('reportsList');
+  const empty = document.getElementById('emptyState');
+  const count = document.getElementById('activeCount');
+
+  // Remove expired
+  const before = reports.length;
+  reports = reports.filter(r => Date.now() - r.timestamp < EXPIRY_MS);
+  if (reports.length < before) saveReports(reports);
+
+  count.textContent = reports.length;
+
+  if (reports.length === 0) {
+    list.innerHTML = '';
+    list.appendChild(empty);
+    empty.style.display = 'flex';
+    return;
+  }
+
+  empty.style.display = 'none';
+
+  // Sort newest first
+  const sorted = [...reports].sort((a,b) => b.timestamp - a.timestamp);
+
+  // Remove cards not in reports
+  const existing = new Set(sorted.map(r => r.id));
+  list.querySelectorAll('[data-report-id]').forEach(el => {
+    if (!existing.has(el.dataset.reportId)) el.remove();
+  });
+
+  sorted.forEach(report => {
+    let card = list.querySelector(`[data-report-id="${report.id}"]`);
+    if (!card) {
+      card = document.createElement('div');
+      card.className = 'report-card';
+      card.dataset.reportId = report.id;
+      list.appendChild(card);
+    }
+
+    const pct = 100 - expiryPercent(report.timestamp);
+    const barColor = pct > 50 ? 'var(--amber)' : pct > 20 ? '#f57c23' : 'var(--red)';
+
+    const confirmHtml = report.confirmations.length > 0
+      ? report.confirmations.slice().reverse().slice(0,5).map(c => `
+          <div class="confirmation-item">
+            <div class="confirmation-dot"></div>
+            <span class="confirmation-time">Still active — ${formatTime(c.timestamp)}</span>
+            ${c.photo ? `<img class="confirmation-photo-thumb" src="${c.photo}" alt="confirmation" data-lightbox="${c.photo}" />` : ''}
+          </div>
+        `).join('') : '';
+
+    card.innerHTML = `
+      <div class="expiry-bar-wrap">
+        <div class="expiry-bar" style="width:${pct}%;background:${barColor};"></div>
+      </div>
+      <div class="report-card-header">
+        <span class="report-type-badge badge-${report.type}">${stopLabel[report.type]}</span>
+        <span class="report-timer">${formatAge(report.timestamp)}</span>
+      </div>
+      <div class="report-location">📍 ${report.lat.toFixed(4)}, ${report.lng.toFixed(4)}</div>
+      <div class="report-officers">
+        <span class="officer-icon">👮</span>
+        <span class="officer-label">${report.officers} officers &nbsp;|&nbsp; ${report.confirmations.length} confirmation${report.confirmations.length !== 1 ? 's' : ''}</span>
+      </div>
+      ${report.photo ? `<img class="report-photo-thumb" src="${report.photo}" data-lightbox="${report.photo}" />` : ''}
+      ${confirmHtml ? `<div class="confirmations-section"><div class="confirmations-label">Confirmations</div>${confirmHtml}</div>` : ''}
+      <div style="padding:0 10px 10px;">
+        <button class="confirm-btn" data-confirm-id="${report.id}">
+          <span>✅</span> Still Active — Confirm Sighting
+        </button>
+      </div>
+    `;
+
+    // Fly to on click (card header area)
+    card.querySelector('.report-card-header').addEventListener('click', () => {
+      map.flyTo([report.lat, report.lng], 14, { duration: 1.2 });
+      if (markers[report.id]) markers[report.id].openPopup();
+    });
+
+    // Lightbox
+    card.querySelectorAll('[data-lightbox]').forEach(el => {
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openLightbox(el.dataset.lightbox);
+      });
+    });
+
+    // Confirm button
+    card.querySelector('.confirm-btn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      activeConfirmId = report.id;
+      openConfirmModal();
+    });
+
+    // Update marker
+    addMarker(report);
+  });
+
+  // Remove markers for expired
+  Object.keys(markers).forEach(id => {
+    if (!existing.has(id)) removeMarker(id);
+  });
+}
+
+// ========================
+// REPORT MODAL
+// ========================
+function openReportModal() {
+  selectedStopType = null;
+  selectedOfficers = null;
+  newPhotoData = null;
+  document.getElementById('newPhotoPreviewWrap').style.display = 'none';
+  document.getElementById('newPhotoText').style.display = 'block';
+  document.getElementById('newPhotoInput').value = '';
+  document.querySelectorAll('#stopTypeOptions .form-option').forEach(o => o.classList.remove('selected'));
+  document.querySelectorAll('#officerOptions .form-option').forEach(o => o.classList.remove('selected'));
+  document.getElementById('newReportLatLng').textContent = `${pendingLatLng.lat.toFixed(5)}, ${pendingLatLng.lng.toFixed(5)}`;
+  document.getElementById('reportModal').style.display = 'flex';
+}
+
+function closeReportModal() {
+  document.getElementById('reportModal').style.display = 'none';
+  pendingLatLng = null;
+  newPhotoData = null;
+}
+
+document.getElementById('reportModalClose').addEventListener('click', closeReportModal);
+document.getElementById('reportModalCancel').addEventListener('click', closeReportModal);
+
+// Stop type selection
+document.querySelectorAll('#stopTypeOptions .form-option').forEach(opt => {
+  opt.addEventListener('click', () => {
+    document.querySelectorAll('#stopTypeOptions .form-option').forEach(o => o.classList.remove('selected'));
+    opt.classList.add('selected');
+    selectedStopType = opt.dataset.val;
+  });
+});
+
+// Officers selection
+document.querySelectorAll('#officerOptions .form-option').forEach(opt => {
+  opt.addEventListener('click', () => {
+    document.querySelectorAll('#officerOptions .form-option').forEach(o => o.classList.remove('selected'));
+    opt.classList.add('selected');
+    selectedOfficers = opt.dataset.val;
+  });
+});
+
+// Photo upload (new report)
+document.getElementById('newPhotoInput').addEventListener('change', function(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  compressImage(file, (data) => {
+    newPhotoData = data;
+    document.getElementById('newPhotoPreview').src = data;
+    document.getElementById('newPhotoPreviewWrap').style.display = 'inline-block';
+    document.getElementById('newPhotoText').style.display = 'none';
+  });
+});
+
+document.getElementById('newPhotoRemove').addEventListener('click', (e) => {
+  e.stopPropagation();
+  newPhotoData = null;
+  document.getElementById('newPhotoPreviewWrap').style.display = 'none';
+  document.getElementById('newPhotoText').style.display = 'block';
+  document.getElementById('newPhotoInput').value = '';
+});
+
+// Submit
+document.getElementById('reportModalSubmit').addEventListener('click', async () => {
+  if (!selectedStopType) { showToast('Please select a stop type'); return; }
+  if (!selectedOfficers) { showToast('Please select number of officers'); return; }
+
+  const report = {
+    id: Date.now().toString(36) + Math.random().toString(36).slice(2,6),
+    lat: pendingLatLng.lat,
+    lng: pendingLatLng.lng,
+    type: selectedStopType,
+    officers: selectedOfficers,
+    timestamp: Date.now(),
+    photo: newPhotoData || null,
+    confirmations: []
+  };
+
+  reports.push(report);
+  await saveReports(reports);
+  render();
+  closeReportModal();
+  showToast('✅ Blockade reported successfully');
+  map.flyTo([report.lat, report.lng], 14, { duration: 1.2 });
+});
+
+// ========================
+// CONFIRM MODAL
+// ========================
+function openConfirmModal() {
+  confirmPhotoData = null;
+  document.getElementById('confirmPhotoPreviewWrap').style.display = 'none';
+  document.getElementById('confirmPhotoText').style.display = 'block';
+  document.getElementById('confirmPhotoInput').value = '';
+  document.getElementById('confirmModal').style.display = 'flex';
+}
+
+function closeConfirmModal() {
+  document.getElementById('confirmModal').style.display = 'none';
+  activeConfirmId = null;
+  confirmPhotoData = null;
+}
+
+document.getElementById('confirmModalClose').addEventListener('click', closeConfirmModal);
+document.getElementById('confirmModalCancel').addEventListener('click', closeConfirmModal);
+
+document.getElementById('confirmPhotoInput').addEventListener('change', function(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  compressImage(file, (data) => {
+    confirmPhotoData = data;
+    document.getElementById('confirmPhotoPreview').src = data;
+    document.getElementById('confirmPhotoPreviewWrap').style.display = 'inline-block';
+    document.getElementById('confirmPhotoText').style.display = 'none';
+  });
+});
+
+document.getElementById('confirmPhotoRemove').addEventListener('click', (e) => {
+  e.stopPropagation();
+  confirmPhotoData = null;
+  document.getElementById('confirmPhotoPreviewWrap').style.display = 'none';
+  document.getElementById('confirmPhotoText').style.display = 'block';
+  document.getElementById('confirmPhotoInput').value = '';
+});
+
+document.getElementById('confirmModalSubmit').addEventListener('click', async () => {
+  const report = reports.find(r => r.id === activeConfirmId);
+  if (!report) { closeConfirmModal(); return; }
+
+  report.confirmations.push({
+    timestamp: Date.now(),
+    photo: confirmPhotoData || null
+  });
+
+  await saveReports(reports);
+  render();
+  closeConfirmModal();
+  showToast('✅ Confirmation added');
+});
+
+// ========================
+// PHOTO COMPRESS
+// ========================
+function compressImage(file, callback) {
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    const img = new Image();
+    img.onload = function() {
+      const canvas = document.createElement('canvas');
+      const MAX = 800;
+      let w = img.width, h = img.height;
+      if (w > MAX || h > MAX) {
+        if (w > h) { h = Math.round(h * MAX / w); w = MAX; }
+        else { w = Math.round(w * MAX / h); h = MAX; }
+      }
+      canvas.width = w; canvas.height = h;
+      canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+      callback(canvas.toDataURL('image/jpeg', 0.75));
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+// ========================
+// TOAST
+// ========================
+function showToast(msg) {
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.textContent = msg;
+  document.getElementById('toastContainer').appendChild(t);
+  setTimeout(() => t.remove(), 3200);
+}
+
+// ========================
+// LIGHTBOX
+// ========================
+function openLightbox(src) {
+  document.getElementById('lightboxImg').src = src;
+  document.getElementById('lightbox').style.display = 'flex';
+}
+
+document.getElementById('lightbox').addEventListener('click', () => {
+  document.getElementById('lightbox').style.display = 'none';
+});
+
+// ========================
+// CLOSE MODALS ON OVERLAY CLICK
+// ========================
+document.getElementById('reportModal').addEventListener('click', function(e) {
+  if (e.target === this) closeReportModal();
+});
+document.getElementById('confirmModal').addEventListener('click', function(e) {
+  if (e.target === this) closeConfirmModal();
+});
+
+// ========================
+// TICK — update timers & check expiry
+// ========================
+setInterval(() => {
+  render();
+}, 30000); // every 30s
+
+// Also update just the timer text every minute without full re-render
+setInterval(() => {
+  document.querySelectorAll('[data-report-id]').forEach(card => {
+    const id = card.dataset.reportId;
+    const report = reports.find(r => r.id === id);
+    if (!report) return;
+    const timerEl = card.querySelector('.report-timer');
+    if (timerEl) timerEl.textContent = formatAge(report.timestamp);
+
+    const pct = 100 - expiryPercent(report.timestamp);
+    const barEl = card.querySelector('.expiry-bar');
+    if (barEl) {
+      const barColor = pct > 50 ? 'var(--amber)' : pct > 20 ? '#f57c23' : 'var(--red)';
+      barEl.style.width = pct + '%';
+      barEl.style.background = barColor;
+    }
+  });
+}, 10000);
+
+// ========================
+// GPS LOCATE BUTTON
+// ========================
+let gpsMarker = null;
+
+document.getElementById('locateBtn').addEventListener('click', () => {
+  if (!navigator.geolocation) {
+    showToast('⚠️ GPS not supported on this device');
+    return;
+  }
+
+  const btn = document.getElementById('locateBtn');
+  const icon = document.getElementById('locateIcon');
+  const btnText = document.getElementById('locateBtnText');
+
+  btn.classList.add('locating');
+  icon.textContent = '⏳';
+  btnText.textContent = 'Locating...';
+
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      const lat = pos.coords.latitude;
+      const lng = pos.coords.longitude;
+      const accuracy = Math.round(pos.coords.accuracy);
+
+      // Remove old GPS marker if exists
+      if (gpsMarker) { map.removeLayer(gpsMarker); gpsMarker = null; }
+
+      // Add pulsing GPS dot marker
+      const gpsIcon = L.divIcon({
+        className: '',
+        html: `<div class="gps-pulse"></div>`,
+        iconSize: [16, 16],
+        iconAnchor: [8, 8],
+        popupAnchor: [0, -14]
+      });
+
+      gpsMarker = L.marker([lat, lng], { icon: gpsIcon, zIndexOffset: 1000 }).addTo(map);
+      gpsMarker.bindPopup(`
+        <div class="popup-content">
+          <div class="popup-type" style="color:var(--green);">📡 Your Location</div>
+          <div>Accuracy: ~${accuracy}m</div>
+          <div style="margin-top:6px;color:var(--amber);cursor:pointer;" id="reportHereBtn">➕ Report blockade here</div>
+        </div>
+      `).openPopup();
+
+      map.flyTo([lat, lng], 15, { duration: 1.4 });
+
+      // Listen for "Report here" click inside popup
+      setTimeout(() => {
+        const reportHereBtn = document.getElementById('reportHereBtn');
+        if (reportHereBtn) {
+          reportHereBtn.addEventListener('click', () => {
+            pendingLatLng = { lat, lng };
+            map.closePopup();
+            openReportModal();
+          });
+        }
+      }, 300);
+
+      btn.classList.remove('locating');
+      icon.textContent = '📡';
+      btnText.textContent = 'My Location';
+      showToast(`📡 Located — accuracy ~${accuracy}m`);
+    },
+    (err) => {
+      btn.classList.remove('locating');
+      icon.textContent = '📡';
+      btnText.textContent = 'Use My Location';
+
+      if (err.code === err.PERMISSION_DENIED) {
+        showToast('⚠️ Location permission denied');
+      } else if (err.code === err.POSITION_UNAVAILABLE) {
+        showToast('⚠️ Location unavailable');
+      } else {
+        showToast('⚠️ Could not get location');
+      }
+    },
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
+  );
+});
+
+// ========================
+// BOOT
+// ========================
+async function boot() {
+  initMap();
+  reports = await loadReports();
+  render();
+  // Add all markers
+  reports.forEach(r => addMarker(r));
+}
+
+// Check storage availability
+if (typeof window.storage !== 'undefined') {
+  boot();
+} else {
+  // Fallback: in-memory only
+  window.storage = {
+    get: async () => null,
+    set: async () => null,
+    delete: async () => null,
+    list: async () => ({ keys: [] })
+  };
+  boot();
+}
+</script>
+</body>
+</html>
